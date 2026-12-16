@@ -1,0 +1,21 @@
+# Build outputs
+build/
+bin/
+obj/
+*.exe
+*.pdb
+
+# Local configuration & secrets
+config.json
+*.env
+.env*
+*.key
+*.pem
+*.pfx
+
+# IDE / OS files
+.vs/
+*.user
+*.suo
+Thumbs.db
+Desktop.ini
