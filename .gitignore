@@ -1,9 +1,11 @@
 # Build outputs
 build/
+release/
 bin/
 obj/
 *.exe
 *.pdb
+*.zip
 
 # Local configuration & secrets
 config.json
