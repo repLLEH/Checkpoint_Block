@@ -237,35 +237,104 @@ namespace CheckpointBlocker.Services
 
             Dictionary<string, object> response = await PostAsync("show-hosts", payload, true, ct).ConfigureAwait(false);
             IList objects = GetList(response, "objects");
-            if (objects == null)
+            if (objects != null)
             {
-                return result;
+                for (int i = 0; i < objects.Count; i++)
+                {
+                    var obj = objects[i] as Dictionary<string, object>;
+                    if (obj == null || !HostHasIp(obj, ipAddress))
+                    {
+                        continue;
+                    }
+
+                    result.HostExists = true;
+                    result.Uid = GetString(obj, "uid");
+                    result.Name = GetString(obj, "name");
+                    result.IsInGroup = HostListsGroup(obj, groupName);
+                    break;
+                }
             }
 
-            for (int i = 0; i < objects.Count; i++)
-            {
-                var obj = objects[i] as Dictionary<string, object>;
-                if (obj == null)
-                {
-                    continue;
-                }
-
-                string ipv4 = GetString(obj, "ipv4-address");
-                string ipv6 = GetString(obj, "ipv6-address");
-                if (!string.Equals(ipv4, ipAddress, StringComparison.OrdinalIgnoreCase) &&
-                    !string.Equals(ipv6, ipAddress, StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
-                result.HostExists = true;
-                result.Uid = GetString(obj, "uid");
-                result.Name = GetString(obj, "name");
-                result.IsInGroup = HostListsGroup(obj, groupName);
-                return result;
-            }
-
+            // show-hosts often omits group membership. The group object is the source of truth.
+            await ApplyGroupMembershipAsync(result, ipAddress, groupName, ct).ConfigureAwait(false);
             return result;
+        }
+
+        private async Task ApplyGroupMembershipAsync(
+            HostMembership result,
+            string ipAddress,
+            string groupName,
+            CancellationToken ct)
+        {
+            var payload = new Dictionary<string, object>();
+            payload["name"] = groupName;
+            payload["details-level"] = "full";
+
+            Dictionary<string, object> response = await PostAsync("show-group", payload, true, ct).ConfigureAwait(false);
+            IList members = GetList(response, "members");
+            if (members == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < members.Count; i++)
+            {
+                var member = members[i] as Dictionary<string, object>;
+                if (member == null || !MemberMatches(member, ipAddress, result))
+                {
+                    continue;
+                }
+
+                result.IsInGroup = true;
+                result.HostExists = true;
+                string uid = GetString(member, "uid");
+                string name = GetString(member, "name");
+                if (!string.IsNullOrEmpty(uid))
+                {
+                    result.Uid = uid;
+                }
+                if (!string.IsNullOrEmpty(name))
+                {
+                    result.Name = name;
+                    result.MemberName = name;
+                }
+                return;
+            }
+        }
+
+        private static bool HostHasIp(Dictionary<string, object> host, string ipAddress)
+        {
+            string ipv4 = GetString(host, "ipv4-address");
+            string ipv6 = GetString(host, "ipv6-address");
+            return string.Equals(ipv4, ipAddress, StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(ipv6, ipAddress, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool MemberMatches(Dictionary<string, object> member, string ipAddress, HostMembership host)
+        {
+            if (HostHasIp(member, ipAddress))
+            {
+                return true;
+            }
+
+            string name = GetString(member, "name");
+            string uid = GetString(member, "uid");
+            if (string.Equals(name, ipAddress, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+            if (host != null && host.HostExists)
+            {
+                if (!string.IsNullOrEmpty(host.Uid) && string.Equals(uid, host.Uid, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+                if (!string.IsNullOrEmpty(host.Name) && string.Equals(name, host.Name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private static bool HostListsGroup(Dictionary<string, object> host, string groupName)

@@ -148,6 +148,7 @@ namespace CheckpointBlocker.Models
         public bool IsInGroup { get; set; }
         public string Uid { get; set; }
         public string Name { get; set; }
+        public string MemberName { get; set; }
     }
 
     public class BlockWorkflowResult

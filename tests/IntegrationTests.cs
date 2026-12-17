@@ -33,6 +33,7 @@ namespace CheckpointBlocker.Tests
 
         private int _publishPollCount;
         private int _installPollCount;
+        private string _lastShownHostIp;
 
         public MockCheckpointServer()
         {
@@ -210,27 +211,43 @@ namespace CheckpointBlocker.Tests
                 }
 
                 string filter = payload.ContainsKey("filter") ? payload["filter"].ToString() : string.Empty;
+                _lastShownHostIp = filter;
                 var host = new Dictionary<string, object>
                 {
                     { "uid", "other-name-host-uid" },
                     { "name", "LegacyHost_" + filter },
                     { "ipv4-address", filter }
                 };
-                if (HostIsInGroup)
-                {
-                    host["groups"] = new[]
-                    {
-                        new Dictionary<string, object>
-                        {
-                            { "name", "Block Group" },
-                            { "type", "group" }
-                        }
-                    };
-                }
 
                 WriteJson(ctx.Response, 200, new Dictionary<string, object>
                 {
                     { "objects", new[] { host } }
+                });
+                return;
+            }
+
+            if (command == "show-group")
+            {
+                if (!HostIsInGroup)
+                {
+                    WriteJson(ctx.Response, 200, new Dictionary<string, object>
+                    {
+                        { "members", new object[0] }
+                    });
+                    return;
+                }
+
+                string ip = string.IsNullOrEmpty(_lastShownHostIp) ? "47.97.10.196" : _lastShownHostIp;
+                var member = new Dictionary<string, object>
+                {
+                    { "uid", "other-name-host-uid" },
+                    { "name", "LegacyHost_" + ip },
+                    { "type", "host" },
+                    { "ipv4-address", ip }
+                };
+                WriteJson(ctx.Response, 200, new Dictionary<string, object>
+                {
+                    { "members", new[] { member } }
                 });
                 return;
             }
@@ -636,8 +653,9 @@ namespace CheckpointBlocker.Tests
 
                 Assert(server.CallLog[0] == "login", "First call must be login");
                 Assert(server.CallLog[1] == "show-hosts", "Membership check must run before add-host");
-                Assert(server.CallLog[2] == "add-host", "add-host must follow the membership check");
-                Assert(server.CallLog[3] == "publish", "publish must follow add-host");
+                Assert(server.CallLog[2] == "show-group", "Group membership must be checked via show-group");
+                Assert(server.CallLog[3] == "add-host", "add-host must follow the membership check");
+                Assert(server.CallLog[4] == "publish", "publish must follow add-host");
                 Assert(server.CallLog.Contains("install-policy"), "install-policy was not called");
                 Assert(server.CallLog[server.CallLog.Count - 1] == "logout", "Last call must be logout");
 

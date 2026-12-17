@@ -232,7 +232,15 @@ namespace CheckpointBlocker.Services
                                 continue;
                             }
 
-                            string member = string.IsNullOrEmpty(membership.Uid) ? hostName : membership.Uid;
+                            string member = membership.MemberName;
+                            if (string.IsNullOrEmpty(member))
+                            {
+                                member = string.IsNullOrEmpty(membership.Name) ? membership.Uid : membership.Name;
+                            }
+                            if (string.IsNullOrEmpty(member))
+                            {
+                                member = hostName;
+                            }
                             await client.RemoveMemberFromGroupAsync(groupName, member, cfg.IgnoreWarnings, ct).ConfigureAwait(false);
                             hasUnpublishedChanges = true;
                             result.HostsRemoved++;
@@ -249,7 +257,7 @@ namespace CheckpointBlocker.Services
                         {
                             Report(
                                 progress,
-                                string.Format("Адрес {0} уже есть в группе '{1}'.", ip, groupName),
+                                string.Format("Адрес {0} уже есть в группе '{1}'. Добавление, публикация и установка политики пропущены. Сессия будет закрыта.", ip, groupName),
                                 LogLevel.Warning,
                                 stepPercent,
                                 "Адрес уже в группе");

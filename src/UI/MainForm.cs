@@ -160,25 +160,28 @@ namespace CheckpointBlocker.UI
             var panel = new TableLayoutPanel();
             panel.Dock = DockStyle.Fill;
             panel.AutoSize = true;
-            panel.ColumnCount = 2;
-            panel.RowCount = 1;
+            panel.ColumnCount = 1;
+            panel.RowCount = 2;
             panel.Margin = new Padding(0, 2, 0, 6);
-            panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 68f));
-            panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32f));
-
-            _progressBar = new ProgressBar();
-            _progressBar.Dock = DockStyle.Fill;
-            _progressBar.Height = 18;
-            _progressBar.Minimum = 0;
-            _progressBar.Maximum = 100;
-            panel.Controls.Add(_progressBar, 0, 0);
+            panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
             _lblStatus = new Label();
             _lblStatus.Text = "Готово";
             _lblStatus.Dock = DockStyle.Fill;
-            _lblStatus.TextAlign = ContentAlignment.MiddleRight;
+            _lblStatus.AutoSize = true;
+            _lblStatus.TextAlign = ContentAlignment.MiddleLeft;
             _lblStatus.ForeColor = Color.FromArgb(60, 70, 85);
-            panel.Controls.Add(_lblStatus, 1, 0);
+            _lblStatus.Margin = new Padding(0, 0, 0, 4);
+            panel.Controls.Add(_lblStatus, 0, 0);
+
+            _progressBar = new ProgressBar();
+            _progressBar.Dock = DockStyle.Fill;
+            _progressBar.Height = 22;
+            _progressBar.Minimum = 0;
+            _progressBar.Maximum = 100;
+            panel.Controls.Add(_progressBar, 0, 1);
             return panel;
         }
 
