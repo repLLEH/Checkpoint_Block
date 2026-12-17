@@ -53,7 +53,7 @@ namespace CheckpointBlocker.Services
                 {
                     if (IpInputParser.ContainsForbiddenAddress(request.IpAddresses[i]))
                     {
-                        errors.Add("Адрес " + AppConfig.ForbiddenIp + " запрещён для ввода.");
+                        errors.Add("Адрес " + request.IpAddresses[i] + " запрещён для ввода.");
                         break;
                     }
                 }

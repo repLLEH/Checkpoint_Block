@@ -12,9 +12,13 @@ namespace CheckpointBlocker.Models
     public class AppConfig
     {
         public const string FixedServerUrl = "https://172.17.0.12";
-        public const string ForbiddenIp = "172.17.0.12";
+        // ДОБАВИТЬ ЗАПРЕЩЁННЫЕ АДРЕСА ЗДЕСЬ. Каждый новый адрес — отдельная строка в кавычках.
+        public static readonly string[] ForbiddenAddresses = new string[]
+        {
+            "172.17.0.12",
+        };
         public const string FixedGroupName = "Block Group";
-        public const string FixedPolicyPackage = "GO_TEST";
+        public const string FixedPolicyPackage = "GO_MZKT";
         public const string FixedPolicyTarget = "CP_GW";
 
         // ЗАШИТЬ API-КЛЮЧ ЗДЕСЬ: вставьте ключ Check Point между кавычками.

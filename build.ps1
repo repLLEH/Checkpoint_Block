@@ -16,6 +16,7 @@ if (-not (Test-Path $outPath)) {
 }
 
 $exePath = Join-Path $outPath "CheckpointBlocker.exe"
+$iconPath = Join-Path $root "assets\Zaslon.ico"
 
 $sources = @(
     "src\Program.cs",
@@ -45,6 +46,7 @@ $args = @(
     "/target:winexe",
     "/optimize+",
     "/utf8output",
+    "/win32icon:$iconPath",
     "/out:$exePath"
 ) + $refs + $sources
 

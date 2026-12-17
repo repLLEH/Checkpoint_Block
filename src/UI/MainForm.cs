@@ -34,18 +34,25 @@ namespace CheckpointBlocker.UI
             InitializeUi();
             AppendLog(
                 string.Format(
-                    "Сервер {0}. Группа «{1}». Политика {2} → {3}. Адрес {4} вводить нельзя.",
+                    "Сервер {0}. Группа «{1}». Политика {2} → {3}. Нельзя вводить: {4}.",
                     AppConfig.FixedServerUrl,
                     AppConfig.FixedGroupName,
                     AppConfig.FixedPolicyPackage,
                     AppConfig.FixedPolicyTarget,
-                    AppConfig.ForbiddenIp),
+                    string.Join(", ", AppConfig.ForbiddenAddresses)),
                 LogLevel.Info);
         }
 
         private void InitializeUi()
         {
-            Text = "Check Point IP Blocker";
+            Text = "Заслон";
+            try
+            {
+                Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+            }
+            catch
+            {
+            }
             StartPosition = FormStartPosition.CenterScreen;
             Size = new Size(720, 560);
             MinimumSize = new Size(640, 480);
@@ -102,12 +109,12 @@ namespace CheckpointBlocker.UI
             hint.ForeColor = Color.FromArgb(70, 85, 105);
             hint.Margin = new Padding(3, 8, 3, 2);
             hint.Text = string.Format(
-                "Сервер {0}, группа «{1}», политика {2} на {3}. Адрес {4} в это поле вводить нельзя.",
+                "Сервер {0}, группа «{1}», политика {2} на {3}. Нельзя вводить: {4}.",
                 "172.17.0.12",
                 AppConfig.FixedGroupName,
                 AppConfig.FixedPolicyPackage,
                 AppConfig.FixedPolicyTarget,
-                AppConfig.ForbiddenIp);
+                string.Join(", ", AppConfig.ForbiddenAddresses));
             grid.Controls.Add(hint, 0, 1);
             grid.SetColumnSpan(hint, 2);
 
@@ -221,13 +228,14 @@ namespace CheckpointBlocker.UI
                 return;
             }
 
-            if (IpInputParser.ContainsForbiddenAddress(_txtIpAddress.Text))
+            string blockedAddress = IpInputParser.FindForbiddenAddress(_txtIpAddress.Text);
+            if (blockedAddress != null)
             {
                 _revertingIp = true;
                 _txtIpAddress.Text = _acceptedIpText;
                 _txtIpAddress.SelectionStart = _txtIpAddress.Text.Length;
                 _revertingIp = false;
-                string message = "Адрес " + AppConfig.ForbiddenIp + " вводить нельзя.";
+                string message = "Адрес " + blockedAddress + " вводить нельзя.";
                 _lblStatus.Text = message;
                 AppendLog(message, LogLevel.Warning);
                 return;
@@ -258,7 +266,7 @@ namespace CheckpointBlocker.UI
             {
                 MessageBox.Show(
                     this,
-                    "Адрес " + AppConfig.ForbiddenIp + " вводить нельзя.",
+                    "Адрес " + IpInputParser.FindForbiddenAddress(_txtIpAddress.Text) + " вводить нельзя.",
                     "Запрещённый адрес",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning);

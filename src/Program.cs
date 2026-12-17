@@ -1,8 +1,13 @@
 using System;
 using System.Net;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using CheckpointBlocker.UI;
+
+[assembly: AssemblyTitle("Заслон")]
+[assembly: AssemblyProduct("Заслон")]
+[assembly: AssemblyDescription("Блокировка адресов в Check Point")]
 
 namespace CheckpointBlocker
 {

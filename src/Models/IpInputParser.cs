@@ -61,10 +61,35 @@ namespace CheckpointBlocker.Models
 
         public static bool ContainsForbiddenAddress(string rawInput)
         {
+            return FindForbiddenAddress(rawInput) != null;
+        }
+
+        public static string FindForbiddenAddress(string rawInput)
+        {
             IpParseResult parsed = Parse(rawInput);
             for (int i = 0; i < parsed.ValidIps.Count; i++)
             {
-                if (string.Equals(parsed.ValidIps[i], AppConfig.ForbiddenIp, StringComparison.OrdinalIgnoreCase))
+                if (IsListedForbiddenAddress(parsed.ValidIps[i]))
+                {
+                    return parsed.ValidIps[i];
+                }
+            }
+            return null;
+        }
+
+        private static bool IsListedForbiddenAddress(string normalizedIp)
+        {
+            string[] forbidden = AppConfig.ForbiddenAddresses;
+            if (forbidden == null)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < forbidden.Length; i++)
+            {
+                IpParseResult listed = Parse(forbidden[i]);
+                if (listed.ValidIps.Count == 1 &&
+                    string.Equals(listed.ValidIps[0], normalizedIp, StringComparison.OrdinalIgnoreCase))
                 {
                     return true;
                 }
