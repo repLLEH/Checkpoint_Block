@@ -18,7 +18,6 @@ namespace CheckpointBlocker.UI
         private bool _revertingIp;
         private string _acceptedIpText;
 
-        private TextBox _txtApiKey;
         private TextBox _txtIpAddress;
         private Button _btnAdd;
         private Button _btnRemove;
@@ -33,8 +32,6 @@ namespace CheckpointBlocker.UI
             _acceptedIpText = string.Empty;
 
             InitializeUi();
-            AppConfig saved = _configStorage.Load();
-            _txtApiKey.Text = saved.ApiKey ?? string.Empty;
             AppendLog(
                 string.Format(
                     "Сервер {0}. Группа «{1}». Политика {2} → {3}. Адрес {4} вводить нельзя.",
@@ -88,22 +85,16 @@ namespace CheckpointBlocker.UI
             grid.Dock = DockStyle.Fill;
             grid.AutoSize = true;
             grid.ColumnCount = 2;
-            grid.RowCount = 3;
+            grid.RowCount = 2;
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110f));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
 
-            grid.Controls.Add(CreateLabel("API-ключ:"), 0, 0);
-            _txtApiKey = new TextBox();
-            _txtApiKey.Dock = DockStyle.Fill;
-            _txtApiKey.UseSystemPasswordChar = true;
-            grid.Controls.Add(_txtApiKey, 1, 0);
-
-            grid.Controls.Add(CreateLabel("IP-адрес:"), 0, 1);
+            grid.Controls.Add(CreateLabel("IP-адрес:"), 0, 0);
             _txtIpAddress = new TextBox();
             _txtIpAddress.Dock = DockStyle.Fill;
             _txtIpAddress.Font = new Font("Consolas", 11f);
             _txtIpAddress.TextChanged += OnIpTextChanged;
-            grid.Controls.Add(_txtIpAddress, 1, 1);
+            grid.Controls.Add(_txtIpAddress, 1, 0);
 
             var hint = new Label();
             hint.AutoSize = true;
@@ -117,7 +108,7 @@ namespace CheckpointBlocker.UI
                 AppConfig.FixedPolicyPackage,
                 AppConfig.FixedPolicyTarget,
                 AppConfig.ForbiddenIp);
-            grid.Controls.Add(hint, 0, 2);
+            grid.Controls.Add(hint, 0, 1);
             grid.SetColumnSpan(hint, 2);
 
             grp.Controls.Add(grid);
@@ -310,8 +301,16 @@ namespace CheckpointBlocker.UI
                     CreateProgressReporter(),
                     _cts.Token);
                 _progressBar.Value = 100;
-                _lblStatus.Text = "Выполнено";
-                AppendLog(result.Summary, result.PartiallySucceeded ? LogLevel.Warning : LogLevel.Success);
+                if (result.NoChanges)
+                {
+                    _lblStatus.Text = "Без изменений";
+                    AppendLog(result.Summary, LogLevel.Warning);
+                }
+                else
+                {
+                    _lblStatus.Text = "Выполнено";
+                    AppendLog(result.Summary, result.PartiallySucceeded ? LogLevel.Warning : LogLevel.Success);
+                }
             }
             catch (OperationCanceledException)
             {
@@ -343,8 +342,7 @@ namespace CheckpointBlocker.UI
 
         private AppConfig BuildConfig()
         {
-            var cfg = new AppConfig();
-            cfg.ApiKey = _txtApiKey.Text.Trim();
+            AppConfig cfg = _configStorage.Load();
             cfg.ApplyFixedTarget();
             return cfg;
         }
@@ -354,7 +352,6 @@ namespace CheckpointBlocker.UI
             _isBusy = busy;
             _btnAdd.Enabled = !busy;
             _btnRemove.Enabled = !busy;
-            _txtApiKey.Enabled = !busy;
             _txtIpAddress.Enabled = !busy;
             if (busy)
             {

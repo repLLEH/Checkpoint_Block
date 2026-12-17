@@ -227,6 +227,72 @@ namespace CheckpointBlocker.Services
             return null;
         }
 
+        public async Task<HostMembership> GetHostMembershipAsync(string ipAddress, string groupName, CancellationToken ct)
+        {
+            var result = new HostMembership();
+            var payload = new Dictionary<string, object>();
+            payload["filter"] = ipAddress;
+            payload["limit"] = 50;
+            payload["details-level"] = "full";
+
+            Dictionary<string, object> response = await PostAsync("show-hosts", payload, true, ct).ConfigureAwait(false);
+            IList objects = GetList(response, "objects");
+            if (objects == null)
+            {
+                return result;
+            }
+
+            for (int i = 0; i < objects.Count; i++)
+            {
+                var obj = objects[i] as Dictionary<string, object>;
+                if (obj == null)
+                {
+                    continue;
+                }
+
+                string ipv4 = GetString(obj, "ipv4-address");
+                string ipv6 = GetString(obj, "ipv6-address");
+                if (!string.Equals(ipv4, ipAddress, StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(ipv6, ipAddress, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                result.HostExists = true;
+                result.Uid = GetString(obj, "uid");
+                result.Name = GetString(obj, "name");
+                result.IsInGroup = HostListsGroup(obj, groupName);
+                return result;
+            }
+
+            return result;
+        }
+
+        private static bool HostListsGroup(Dictionary<string, object> host, string groupName)
+        {
+            IList groups = GetList(host, "groups");
+            if (groups == null)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < groups.Count; i++)
+            {
+                var group = groups[i] as Dictionary<string, object>;
+                if (group == null)
+                {
+                    continue;
+                }
+                string name = GetString(group, "name");
+                if (string.Equals(name, groupName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         public async Task<Dictionary<string, object>> AddMemberToGroupAsync(
             string groupName,
             string memberUidOrName,

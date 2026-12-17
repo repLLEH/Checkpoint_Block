@@ -26,6 +26,8 @@ namespace CheckpointBlocker.Tests
 
         public bool FailAddHostAsDuplicate { get; set; }
         public bool FailSetHostNotFound { get; set; }
+        public bool IncludeHostInSearch { get; set; }
+        public bool HostIsInGroup { get; set; }
         public string FailOnSecondIp { get; set; }
         public string ExpectedSid { get; set; }
 
@@ -198,21 +200,37 @@ namespace CheckpointBlocker.Tests
 
             if (command == "show-hosts")
             {
+                if (!IncludeHostInSearch)
+                {
+                    WriteJson(ctx.Response, 200, new Dictionary<string, object>
+                    {
+                        { "objects", new object[0] }
+                    });
+                    return;
+                }
+
                 string filter = payload.ContainsKey("filter") ? payload["filter"].ToString() : string.Empty;
+                var host = new Dictionary<string, object>
+                {
+                    { "uid", "other-name-host-uid" },
+                    { "name", "LegacyHost_" + filter },
+                    { "ipv4-address", filter }
+                };
+                if (HostIsInGroup)
+                {
+                    host["groups"] = new[]
+                    {
+                        new Dictionary<string, object>
+                        {
+                            { "name", "Block Group" },
+                            { "type", "group" }
+                        }
+                    };
+                }
+
                 WriteJson(ctx.Response, 200, new Dictionary<string, object>
                 {
-                    {
-                        "objects",
-                        new[]
-                        {
-                            new Dictionary<string, object>
-                            {
-                                { "uid", "other-name-host-uid" },
-                                { "name", "LegacyHost_" + filter },
-                                { "ipv4-address", filter }
-                            }
-                        }
-                    }
+                    { "objects", new[] { host } }
                 });
                 return;
             }
@@ -390,6 +408,8 @@ namespace CheckpointBlocker.Tests
             RunTest("IpInputParser: management address 172.17.0.12 is forbidden", TestForbiddenAddress);
             RunTest("Workflow: forbidden management address is rejected before login", TestForbiddenAddressRejected);
             RunTest("Workflow: remove address from group, publish and install policy", TestRemoveFromGroup);
+            RunTest("Workflow: address already in group skips publish and install", TestAlreadyInGroupSkipsChanges);
+            RunTest("Workflow: remove skips publish when address is not in group", TestRemoveMissingMemberSkipsChanges);
             RunTest("CheckpointApiClient.NormalizeBaseUrl", TestNormalizeBaseUrl);
             RunTest("ConfigStorage: DPAPI encryption and round-trip", TestConfigStorageDpapi);
             RunTest("Workflow E2E: login -> add-host -> publish -> show-task -> install-policy -> show-task -> logout", TestFullWorkflow);
@@ -466,6 +486,8 @@ namespace CheckpointBlocker.Tests
         {
             using (var server = new MockCheckpointServer())
             {
+                server.IncludeHostInSearch = true;
+                server.HostIsInGroup = true;
                 var service = new BlockWorkflowService();
                 var req = new BlockWorkflowRequest
                 {
@@ -485,6 +507,50 @@ namespace CheckpointBlocker.Tests
                 Dictionary<string, object> groupPayload = server.LastPayloads["set-group"];
                 var members = groupPayload["members"] as Dictionary<string, object>;
                 Assert(members != null && members.ContainsKey("remove"), "set-group must send members.remove");
+            }
+        }
+
+        private static void TestAlreadyInGroupSkipsChanges()
+        {
+            using (var server = new MockCheckpointServer())
+            {
+                server.IncludeHostInSearch = true;
+                server.HostIsInGroup = true;
+                var service = new BlockWorkflowService();
+                var req = new BlockWorkflowRequest
+                {
+                    Config = CreateMockConfig(server.BaseUrl),
+                    IpAddresses = new List<string> { "47.97.10.196" }
+                };
+
+                BlockWorkflowResult result = service.ExecuteAsync(req, null, CancellationToken.None).GetAwaiter().GetResult();
+                Assert(result.Success && result.NoChanges, "Expected no-change result");
+                Assert(result.HostsCreated == 0 && result.HostsUpdated == 0, "Host must not be created or updated");
+                Assert(!server.CallLog.Contains("add-host"), "add-host must not run when the address is already in the group");
+                Assert(!server.CallLog.Contains("publish"), "publish must not run without changes");
+                Assert(!server.CallLog.Contains("install-policy"), "install-policy must not run without changes");
+                Assert(server.CallLog[server.CallLog.Count - 1] == "logout", "Last call must be logout");
+            }
+        }
+
+        private static void TestRemoveMissingMemberSkipsChanges()
+        {
+            using (var server = new MockCheckpointServer())
+            {
+                var service = new BlockWorkflowService();
+                var req = new BlockWorkflowRequest
+                {
+                    Config = CreateMockConfig(server.BaseUrl),
+                    Action = WorkflowAction.RemoveFromGroup,
+                    IpAddresses = new List<string> { "47.97.10.196" }
+                };
+
+                BlockWorkflowResult result = service.ExecuteAsync(req, null, CancellationToken.None).GetAwaiter().GetResult();
+                Assert(result.Success && result.NoChanges, "Expected no-change result");
+                Assert(result.HostsRemoved == 0, "Nothing should be removed");
+                Assert(!server.CallLog.Contains("set-group"), "set-group must not run when the address is absent");
+                Assert(!server.CallLog.Contains("publish"), "publish must not run without changes");
+                Assert(server.CallLog[server.CallLog.Count - 1] == "logout", "Last call must be logout");
             }
         }
 
@@ -569,8 +635,9 @@ namespace CheckpointBlocker.Tests
                 Assert(result.InstallPolicyTaskId == "install-task-002", "Unexpected install task id");
 
                 Assert(server.CallLog[0] == "login", "First call must be login");
-                Assert(server.CallLog[1] == "add-host", "Second call must be add-host");
-                Assert(server.CallLog[2] == "publish", "Third call must be publish");
+                Assert(server.CallLog[1] == "show-hosts", "Membership check must run before add-host");
+                Assert(server.CallLog[2] == "add-host", "add-host must follow the membership check");
+                Assert(server.CallLog[3] == "publish", "publish must follow add-host");
                 Assert(server.CallLog.Contains("install-policy"), "install-policy was not called");
                 Assert(server.CallLog[server.CallLog.Count - 1] == "logout", "Last call must be logout");
 
@@ -609,6 +676,7 @@ namespace CheckpointBlocker.Tests
         {
             using (var server = new MockCheckpointServer())
             {
+                server.IncludeHostInSearch = true;
                 server.FailAddHostAsDuplicate = true;
                 server.FailSetHostNotFound = true;
                 var service = new BlockWorkflowService();

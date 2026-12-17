@@ -142,10 +142,19 @@ namespace CheckpointBlocker.Models
         }
     }
 
+    public class HostMembership
+    {
+        public bool HostExists { get; set; }
+        public bool IsInGroup { get; set; }
+        public string Uid { get; set; }
+        public string Name { get; set; }
+    }
+
     public class BlockWorkflowResult
     {
         public bool Success { get; set; }
         public bool PartiallySucceeded { get; set; }
+        public bool NoChanges { get; set; }
         public int HostsCreated { get; set; }
         public int HostsUpdated { get; set; }
         public int HostsRemoved { get; set; }

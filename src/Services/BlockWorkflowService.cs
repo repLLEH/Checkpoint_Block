@@ -32,7 +32,7 @@ namespace CheckpointBlocker.Services
             {
                 if (string.IsNullOrWhiteSpace(cfg.ApiKey))
                 {
-                    errors.Add("Укажите API-ключ для подключения к Check Point.");
+                    errors.Add("API-ключ не задан.");
                 }
             }
             else
@@ -217,15 +217,23 @@ namespace CheckpointBlocker.Services
                         string hostName = prefix + ip;
                         int stepPercent = 15 + (int)Math.Round(((i + 1.0) / totalIps) * 25.0);
 
+                        HostMembership membership = await client.GetHostMembershipAsync(ip, groupName, ct).ConfigureAwait(false);
+
                         if (removing)
                         {
-                            await RemoveAddressFromGroupAsync(
-                                client,
-                                hostName,
-                                ip,
-                                groupName,
-                                cfg.IgnoreWarnings,
-                                ct).ConfigureAwait(false);
+                            if (!membership.IsInGroup)
+                            {
+                                Report(
+                                    progress,
+                                    string.Format("Адрес {0} не состоит в группе '{1}'.", ip, groupName),
+                                    LogLevel.Warning,
+                                    stepPercent,
+                                    "Адреса нет в группе");
+                                continue;
+                            }
+
+                            string member = string.IsNullOrEmpty(membership.Uid) ? hostName : membership.Uid;
+                            await client.RemoveMemberFromGroupAsync(groupName, member, cfg.IgnoreWarnings, ct).ConfigureAwait(false);
                             hasUnpublishedChanges = true;
                             result.HostsRemoved++;
                             Report(
@@ -234,6 +242,39 @@ namespace CheckpointBlocker.Services
                                 LogLevel.Success,
                                 stepPercent,
                                 string.Format("Удалено {0}/{1}", i + 1, totalIps));
+                            continue;
+                        }
+
+                        if (membership.IsInGroup)
+                        {
+                            Report(
+                                progress,
+                                string.Format("Адрес {0} уже есть в группе '{1}'.", ip, groupName),
+                                LogLevel.Warning,
+                                stepPercent,
+                                "Адрес уже в группе");
+                            continue;
+                        }
+
+                        if (membership.HostExists)
+                        {
+                            if (!string.IsNullOrEmpty(membership.Uid))
+                            {
+                                await client.AddMemberToGroupAsync(groupName, membership.Uid, cfg.IgnoreWarnings, ct).ConfigureAwait(false);
+                            }
+                            else
+                            {
+                                await client.SetHostAddGroupAsync(hostName, false, groupName, cfg.IgnoreWarnings, ct).ConfigureAwait(false);
+                            }
+
+                            hasUnpublishedChanges = true;
+                            result.HostsUpdated++;
+                            Report(
+                                progress,
+                                string.Format("Существующий хост для IP {0} добавлен в группу '{1}'.", ip, groupName),
+                                LogLevel.Success,
+                                stepPercent,
+                                string.Format("Обработано {0}/{1}", i + 1, totalIps));
                             continue;
                         }
 
@@ -307,7 +348,17 @@ namespace CheckpointBlocker.Services
                         }
                     }
 
-                    // Step 3: Publish
+                    if (!hasUnpublishedChanges)
+                    {
+                        result.Success = true;
+                        result.NoChanges = true;
+                        result.Summary = removing
+                            ? string.Format("Адреса нет в группе «{0}». Публикация и установка политики не выполнялись.", groupName)
+                            : string.Format("Адрес уже есть в группе «{0}». Публикация и установка политики не выполнялись.", groupName);
+                        Report(progress, result.Summary, LogLevel.Warning, 100, "Без изменений");
+                    }
+                    else
+                    {
                     ct.ThrowIfCancellationRequested();
                     Report(progress, "Шаг 3: Публикация изменений (publish)...", LogLevel.Info, 45, "Публикация");
                     string publishTaskId = await client.PublishAsync(ct).ConfigureAwait(false);
@@ -459,6 +510,7 @@ namespace CheckpointBlocker.Services
                             result.HostsCreated,
                             result.HostsUpdated,
                             policyNote);
+                    }
                     }
                 }
                 catch (Exception ex)
