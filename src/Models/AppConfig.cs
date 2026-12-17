@@ -18,7 +18,7 @@ namespace CheckpointBlocker.Models
             "172.17.0.12",
         };
         public const string FixedGroupName = "Block Group";
-        public const string FixedPolicyPackage = "GO_MZKT";
+        public const string FixedPolicyPackage = "GO_TEST";
         public const string FixedPolicyTarget = "CP_GW";
 
         // ЗАШИТЬ API-КЛЮЧ ЗДЕСЬ: вставьте ключ Check Point между кавычками.
