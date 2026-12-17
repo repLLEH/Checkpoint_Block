@@ -17,6 +17,9 @@ namespace CheckpointBlocker.Models
         public const string FixedPolicyPackage = "GO_TEST";
         public const string FixedPolicyTarget = "CP_GW";
 
+        // ЗАШИТЬ API-КЛЮЧ ЗДЕСЬ: вставьте ключ Check Point между кавычками.
+        public const string EmbeddedApiKey = "";
+
         public string ServerUrl { get; set; }
         public AuthMode AuthMode { get; set; }
         public string ApiKey { get; set; }
@@ -47,7 +50,7 @@ namespace CheckpointBlocker.Models
         {
             ServerUrl = FixedServerUrl;
             AuthMode = AuthMode.ApiKey;
-            ApiKey = string.Empty;
+            ApiKey = EmbeddedApiKey;
             Username = string.Empty;
             Password = string.Empty;
             Domain = string.Empty;
@@ -74,7 +77,6 @@ namespace CheckpointBlocker.Models
 
         public void ApplyFixedTarget()
         {
-            string apiKey = ApiKey;
             ServerUrl = FixedServerUrl;
             AuthMode = AuthMode.ApiKey;
             Username = string.Empty;
@@ -92,7 +94,7 @@ namespace CheckpointBlocker.Models
             PolicyAccess = true;
             PolicyThreatPrevention = false;
             PolicyQos = false;
-            ApiKey = apiKey ?? string.Empty;
+            ApiKey = EmbeddedApiKey;
         }
 
         public List<string> GetParsedTargets()
