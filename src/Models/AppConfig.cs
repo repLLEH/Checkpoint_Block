@@ -11,6 +11,12 @@ namespace CheckpointBlocker.Models
 
     public class AppConfig
     {
+        public const string FixedServerUrl = "https://172.17.0.12";
+        public const string ForbiddenIp = "172.17.0.12";
+        public const string FixedGroupName = "Block Group";
+        public const string FixedPolicyPackage = "GO_TEST";
+        public const string FixedPolicyTarget = "CP_GW";
+
         public string ServerUrl { get; set; }
         public AuthMode AuthMode { get; set; }
         public string ApiKey { get; set; }
@@ -39,7 +45,7 @@ namespace CheckpointBlocker.Models
 
         public AppConfig()
         {
-            ServerUrl = "https://1.1.1.1";
+            ServerUrl = FixedServerUrl;
             AuthMode = AuthMode.ApiKey;
             ApiKey = string.Empty;
             Username = string.Empty;
@@ -47,15 +53,15 @@ namespace CheckpointBlocker.Models
             Domain = string.Empty;
             IgnoreSslErrors = true;
 
-            GroupName = "Block Group";
+            GroupName = FixedGroupName;
             HostNamePrefix = string.Empty;
             HostComment = string.Empty;
             AddExistingHostToGroup = true;
             IgnoreWarnings = true;
 
             InstallPolicy = true;
-            PolicyPackage = "GO_TEST";
-            Targets = "CP_GW";
+            PolicyPackage = FixedPolicyPackage;
+            Targets = FixedPolicyTarget;
             PolicyAccess = true;
             PolicyThreatPrevention = false;
             PolicyQos = false;
@@ -64,6 +70,29 @@ namespace CheckpointBlocker.Models
             TaskPollIntervalMs = 2000;
             PublishTimeoutSeconds = 180;
             InstallPolicyTimeoutSeconds = 600;
+        }
+
+        public void ApplyFixedTarget()
+        {
+            string apiKey = ApiKey;
+            ServerUrl = FixedServerUrl;
+            AuthMode = AuthMode.ApiKey;
+            Username = string.Empty;
+            Password = string.Empty;
+            Domain = string.Empty;
+            IgnoreSslErrors = true;
+            GroupName = FixedGroupName;
+            HostNamePrefix = string.Empty;
+            HostComment = string.Empty;
+            AddExistingHostToGroup = true;
+            IgnoreWarnings = true;
+            InstallPolicy = true;
+            PolicyPackage = FixedPolicyPackage;
+            Targets = FixedPolicyTarget;
+            PolicyAccess = true;
+            PolicyThreatPrevention = false;
+            PolicyQos = false;
+            ApiKey = apiKey ?? string.Empty;
         }
 
         public List<string> GetParsedTargets()

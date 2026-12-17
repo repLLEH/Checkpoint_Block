@@ -59,6 +59,19 @@ namespace CheckpointBlocker.Models
             return result;
         }
 
+        public static bool ContainsForbiddenAddress(string rawInput)
+        {
+            IpParseResult parsed = Parse(rawInput);
+            for (int i = 0; i < parsed.ValidIps.Count; i++)
+            {
+                if (string.Equals(parsed.ValidIps[i], AppConfig.ForbiddenIp, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         private static bool TryParseStrictIp(string token, out IPAddress address)
         {
             address = null;
@@ -67,31 +80,46 @@ namespace CheckpointBlocker.Models
                 return false;
             }
 
-            IPAddress candidate;
-            if (!IPAddress.TryParse(token, out candidate))
+            if (token.IndexOf(':') >= 0)
+            {
+                IPAddress ipv6;
+                if (!IPAddress.TryParse(token, out ipv6) || ipv6.AddressFamily != AddressFamily.InterNetworkV6)
+                {
+                    return false;
+                }
+                address = ipv6;
+                return true;
+            }
+
+            string[] octets = token.Split('.');
+            if (octets.Length != 4)
             {
                 return false;
             }
 
-            // For IPv4, enforce dotted-quad notation (reject integers like "12345" or "1.2")
-            if (candidate.AddressFamily == AddressFamily.InterNetwork)
+            var bytes = new byte[4];
+            for (int i = 0; i < 4; i++)
             {
-                string[] octets = token.Split('.');
-                if (octets.Length != 4)
+                if (octets[i].Length == 0 || octets[i].Length > 3)
                 {
                     return false;
                 }
-                for (int i = 0; i < 4; i++)
+                for (int c = 0; c < octets[i].Length; c++)
                 {
-                    byte b;
-                    if (!byte.TryParse(octets[i], out b))
+                    if (octets[i][c] < '0' || octets[i][c] > '9')
                     {
                         return false;
                     }
                 }
+                byte b;
+                if (!byte.TryParse(octets[i], out b))
+                {
+                    return false;
+                }
+                bytes[i] = b;
             }
 
-            address = candidate;
+            address = new IPAddress(bytes);
             return true;
         }
     }

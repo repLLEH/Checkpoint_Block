@@ -124,9 +124,16 @@ namespace CheckpointBlocker.Models
         }
     }
 
+    public enum WorkflowAction
+    {
+        AddToGroup = 0,
+        RemoveFromGroup = 1
+    }
+
     public class BlockWorkflowRequest
     {
         public AppConfig Config { get; set; }
+        public WorkflowAction Action { get; set; }
         public List<string> IpAddresses { get; set; }
 
         public BlockWorkflowRequest()
@@ -141,6 +148,7 @@ namespace CheckpointBlocker.Models
         public bool PartiallySucceeded { get; set; }
         public int HostsCreated { get; set; }
         public int HostsUpdated { get; set; }
+        public int HostsRemoved { get; set; }
         public string PublishTaskId { get; set; }
         public string InstallPolicyTaskId { get; set; }
         public string Summary { get; set; }

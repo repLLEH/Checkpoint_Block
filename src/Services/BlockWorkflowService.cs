@@ -47,6 +47,17 @@ namespace CheckpointBlocker.Services
             {
                 errors.Add("Укажите хотя бы один корректный IP-адрес.");
             }
+            else
+            {
+                for (int i = 0; i < request.IpAddresses.Count; i++)
+                {
+                    if (IpInputParser.ContainsForbiddenAddress(request.IpAddresses[i]))
+                    {
+                        errors.Add("Адрес " + AppConfig.ForbiddenIp + " запрещён для ввода.");
+                        break;
+                    }
+                }
+            }
 
             if (string.IsNullOrWhiteSpace(cfg.GroupName))
             {
@@ -188,13 +199,16 @@ namespace CheckpointBlocker.Services
                     string groupName = cfg.GroupName.Trim();
                     string prefix = cfg.HostNamePrefix ?? string.Empty;
                     int totalIps = request.IpAddresses.Count;
+                    bool removing = request.Action == WorkflowAction.RemoveFromGroup;
 
                     Report(
                         progress,
-                        string.Format("Шаг 2: Добавление адресов ({0} шт.) в группу '{1}'...", totalIps, groupName),
+                        removing
+                            ? string.Format("Шаг 2: Удаление адресов ({0} шт.) из группы '{1}'...", totalIps, groupName)
+                            : string.Format("Шаг 2: Добавление адресов ({0} шт.) в группу '{1}'...", totalIps, groupName),
                         LogLevel.Info,
                         15,
-                        "Добавление хостов");
+                        removing ? "Удаление из группы" : "Добавление хостов");
 
                     for (int i = 0; i < totalIps; i++)
                     {
@@ -202,6 +216,26 @@ namespace CheckpointBlocker.Services
                         string ip = request.IpAddresses[i];
                         string hostName = prefix + ip;
                         int stepPercent = 15 + (int)Math.Round(((i + 1.0) / totalIps) * 25.0);
+
+                        if (removing)
+                        {
+                            await RemoveAddressFromGroupAsync(
+                                client,
+                                hostName,
+                                ip,
+                                groupName,
+                                cfg.IgnoreWarnings,
+                                ct).ConfigureAwait(false);
+                            hasUnpublishedChanges = true;
+                            result.HostsRemoved++;
+                            Report(
+                                progress,
+                                string.Format("Адрес {0} удалён из группы '{1}'.", ip, groupName),
+                                LogLevel.Success,
+                                stepPercent,
+                                string.Format("Удалено {0}/{1}", i + 1, totalIps));
+                            continue;
+                        }
 
                         CheckpointApiException duplicateError = null;
                         bool addedNew = false;
@@ -408,13 +442,24 @@ namespace CheckpointBlocker.Services
                     }
 
                     result.Success = true;
-                    result.Summary = string.Format(
-                        "Готово! Создано хостов: {0}, обновлено существующих: {1}.{2}",
-                        result.HostsCreated,
-                        result.HostsUpdated,
-                        cfg.InstallPolicy
-                            ? (result.PartiallySucceeded ? " Политика установлена частично." : " Политика установлена.")
-                            : " Изменения опубликованы.");
+                    string policyNote = cfg.InstallPolicy
+                        ? (result.PartiallySucceeded ? " Политика установлена частично." : " Политика установлена.")
+                        : " Изменения опубликованы.";
+                    if (request.Action == WorkflowAction.RemoveFromGroup)
+                    {
+                        result.Summary = string.Format(
+                            "Готово! Удалено из группы: {0}.{1}",
+                            result.HostsRemoved,
+                            policyNote);
+                    }
+                    else
+                    {
+                        result.Summary = string.Format(
+                            "Готово! Создано хостов: {0}, обновлено существующих: {1}.{2}",
+                            result.HostsCreated,
+                            result.HostsUpdated,
+                            policyNote);
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -435,6 +480,35 @@ namespace CheckpointBlocker.Services
 
                 return result;
             }
+        }
+
+        private static async Task RemoveAddressFromGroupAsync(
+            CheckpointApiClient client,
+            string hostName,
+            string ipAddress,
+            string groupName,
+            bool ignoreWarnings,
+            CancellationToken ct)
+        {
+            CheckpointApiException removeByNameError = null;
+            try
+            {
+                await client.RemoveMemberFromGroupAsync(groupName, hostName, ignoreWarnings, ct).ConfigureAwait(false);
+                return;
+            }
+            catch (CheckpointApiException ex)
+            {
+                removeByNameError = ex;
+            }
+
+            string existingUid = await client.FindHostUidByIpAsync(ipAddress, ct).ConfigureAwait(false);
+            if (!string.IsNullOrEmpty(existingUid))
+            {
+                await client.RemoveMemberFromGroupAsync(groupName, existingUid, ignoreWarnings, ct).ConfigureAwait(false);
+                return;
+            }
+
+            ExceptionDispatchInfo.Capture(removeByNameError).Throw();
         }
 
         private static async Task<bool> AttachExistingHostToGroupAsync(

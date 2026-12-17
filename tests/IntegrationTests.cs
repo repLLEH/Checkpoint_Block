@@ -387,6 +387,9 @@ namespace CheckpointBlocker.Tests
         private static int Main()
         {
             RunTest("IpInputParser: valid IPv4/IPv6, dedup, invalid tokens", TestIpParser);
+            RunTest("IpInputParser: management address 172.17.0.12 is forbidden", TestForbiddenAddress);
+            RunTest("Workflow: forbidden management address is rejected before login", TestForbiddenAddressRejected);
+            RunTest("Workflow: remove address from group, publish and install policy", TestRemoveFromGroup);
             RunTest("CheckpointApiClient.NormalizeBaseUrl", TestNormalizeBaseUrl);
             RunTest("ConfigStorage: DPAPI encryption and round-trip", TestConfigStorageDpapi);
             RunTest("Workflow E2E: login -> add-host -> publish -> show-task -> install-policy -> show-task -> logout", TestFullWorkflow);
@@ -438,6 +441,51 @@ namespace CheckpointBlocker.Tests
             Assert(r.ValidIps[1] == "10.0.0.1", "Second IP mismatch");
             Assert(r.ValidIps[2] == "2001:db8::1", "IPv6 mismatch");
             Assert(r.InvalidTokens.Count == 3, "Expected 3 invalid tokens, got " + r.InvalidTokens.Count);
+        }
+
+        private static void TestForbiddenAddress()
+        {
+            Assert(IpInputParser.ContainsForbiddenAddress("172.17.0.12"), "Exact management IP must be forbidden");
+            Assert(IpInputParser.ContainsForbiddenAddress("172.17.0.012"), "Equivalent dotted form must be forbidden");
+            Assert(!IpInputParser.ContainsForbiddenAddress("172.17.0.13"), "Neighbor IP must be allowed");
+            Assert(!IpInputParser.ContainsForbiddenAddress("172.17.0.1"), "Incomplete prefix must not match");
+        }
+
+        private static void TestForbiddenAddressRejected()
+        {
+            var req = new BlockWorkflowRequest
+            {
+                Config = CreateMockConfig("https://172.17.0.12"),
+                IpAddresses = new List<string> { "172.17.0.12" }
+            };
+            List<string> errors = BlockWorkflowService.ValidateRequest(req);
+            Assert(errors.Count > 0, "Forbidden address must fail validation");
+        }
+
+        private static void TestRemoveFromGroup()
+        {
+            using (var server = new MockCheckpointServer())
+            {
+                var service = new BlockWorkflowService();
+                var req = new BlockWorkflowRequest
+                {
+                    Config = CreateMockConfig(server.BaseUrl),
+                    Action = WorkflowAction.RemoveFromGroup,
+                    IpAddresses = new List<string> { "47.97.10.196" }
+                };
+
+                BlockWorkflowResult result = service.ExecuteAsync(req, null, CancellationToken.None).GetAwaiter().GetResult();
+                Assert(result.Success, "Expected remove workflow success");
+                Assert(result.HostsRemoved == 1, "Expected 1 host removed");
+                Assert(!server.CallLog.Contains("add-host"), "add-host must not be called on remove");
+                Assert(server.CallLog.Contains("set-group"), "set-group must remove the member");
+                Assert(server.CallLog.Contains("install-policy"), "install-policy must run after removal");
+                Assert(server.CallLog[server.CallLog.Count - 1] == "logout", "Last call must be logout");
+
+                Dictionary<string, object> groupPayload = server.LastPayloads["set-group"];
+                var members = groupPayload["members"] as Dictionary<string, object>;
+                Assert(members != null && members.ContainsKey("remove"), "set-group must send members.remove");
+            }
         }
 
         private static void TestNormalizeBaseUrl()

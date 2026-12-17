@@ -248,6 +248,27 @@ namespace CheckpointBlocker.Services
             return await PostAsync("set-group", payload, true, ct).ConfigureAwait(false);
         }
 
+        public async Task<Dictionary<string, object>> RemoveMemberFromGroupAsync(
+            string groupName,
+            string memberUidOrName,
+            bool ignoreWarnings,
+            CancellationToken ct)
+        {
+            var payload = new Dictionary<string, object>();
+            payload["name"] = groupName;
+
+            var membersOp = new Dictionary<string, object>();
+            membersOp["remove"] = new[] { memberUidOrName };
+            payload["members"] = membersOp;
+
+            if (ignoreWarnings)
+            {
+                payload["ignore-warnings"] = true;
+            }
+
+            return await PostAsync("set-group", payload, true, ct).ConfigureAwait(false);
+        }
+
         public async Task<string> PublishAsync(CancellationToken ct)
         {
             var payload = new Dictionary<string, object>();
